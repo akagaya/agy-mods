@@ -75,4 +75,39 @@ describe('render', () => {
     })
     assert.equal(out.split('\n').length, 1)
   })
+
+  it('includeNonMarkdown と contextMaxLines の設定が反映される', () => {
+    let passedIncludeNonMarkdown = false
+    const narrowPayload = { ...samplePayload, terminal_width: 48 }
+    const out = renderStatusLine(narrowPayload, {
+      getBranch: () => 'main',
+      discoverRules: () => ['C:\\Users\\dev\\work\\gemini-mods\\GEMINI.md'],
+      readMarkdownFiles: (_path, opts) => {
+        passedIncludeNonMarkdown = Boolean(opts?.includeNonMarkdown)
+        return [
+          'C:\\Users\\dev\\work\\gemini-mods\\lib\\render.mjs',
+          'C:\\Users\\dev\\work\\gemini-mods\\lib\\config.mjs',
+          'C:\\Users\\dev\\work\\gemini-mods\\README.md',
+        ]
+      },
+      contextMaxLines: 0,
+      includeNonMarkdown: true,
+    })
+
+    assert.equal(passedIncludeNonMarkdown, true)
+    const lines = out.split('\n').map(stripAnsi)
+    assert.equal(lines.length, 4)
+    assert.equal(lines[1], 'MD    1 │ cxt:[GEMINI.md]')
+    assert.equal(lines[2], 'FILE  3 │ lib/render.mjs, lib/config.mjs')
+    assert.equal(lines[3], '        │ README.md')
+
+    // contextMaxLines: 1 のときはコンテキスト表示を 1 行に制限する
+    const limited = renderStatusLine(narrowPayload, {
+      getBranch: () => 'main',
+      discoverRules: () => ['C:\\Users\\dev\\.gemini\\GEMINI.md'],
+      readMarkdownFiles: () => ['C:\\Users\\dev\\work\\gemini-mods\\README.md'],
+      contextMaxLines: 1,
+    })
+    assert.equal(limited.split('\n').length, 2)
+  })
 })
