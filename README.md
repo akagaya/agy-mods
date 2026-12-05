@@ -142,6 +142,10 @@ lib/
   render.mjs           # statusLine / title 全体の組み立て
 tests/
   *.test.mjs           # Node.js 標準 test runner によるユニットテスト
+.agents/plugins/dummy-mcp/
+  plugin.json          # 動作確認用ダミー MCP プラグイン定義
+  mcp_config.json      # プラグイン同梱 MCP 設定（${PLUGIN_ROOT} 参照）
+  server.mjs           # ゼロ依存の最小ダミー MCP サーバー（ping ツール）
 ```
 
 ## 開発・テスト
