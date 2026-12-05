@@ -15,7 +15,7 @@ Antigravity CLI (`agy`) 向けのカスタム `statusLine` / `title` スクリ�
 
 ```text
 セッション名 │ agy-mods ⎇ main          gemini-4-neon high ██░░ 42% 84k/200k │ 5h ███░ 85.5% ~14:30 │ 7d ██░░ 60% │ auto
-MD  3 │ cxt:[~/.gemini/GEMINI.md], skill:[conversations, agy-customizations]
+MD  3 │ ctx:[~/.gemini/GEMINI.md], skill:[conversations, agy-customizations]
 MD  2 │ README.md, docs/guide.md
 ```
 
@@ -37,9 +37,9 @@ MD  2 │ README.md, docs/guide.md
 
 ### 2 行目以降（コンテキスト表示）
 
-2 行目に自動ロード分（`cxt:[...]`）とスキル（`skill:[...]`）を `MD <数> │ ` 付きでまとめ、会話中に追加で読み込んだワークスペース内のファイルがある場合は改行して 3 行目以降に表示します。空のグループ・空行は省略し、合計 0 件のときは 2 行目以降を出力しません。
+2 行目に自動ロード分（`ctx:[...]`）とスキル（`skill:[...]`）を `MD <数> │ ` 付きでまとめ、会話中に追加で読み込んだワークスペース内のファイルがある場合は改行して 3 行目以降に表示します。空のグループ・空行は省略し、合計 0 件のときは 2 行目以降を出力しません。
 
-- **`cxt:[...]`**（シアン色・自動ロードされるルール系 Markdown のみ）:
+- **`ctx:[...]`**（シアン色・自動ロードされるルール系 Markdown のみ）:
   - ワークスペース階層（`cwd` から `.git` ルートまで）: `GEMINI.md`, `AGENTS.md`, `.agents/rules/*.md`（`.agent` / `_agents` / `_agent` を含む）
   - グローバル: `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/AGENTS.md`, `~/.gemini/config/rules/*.md`
 - **`skill:[...]`**:
@@ -49,7 +49,7 @@ MD  2 │ README.md, docs/guide.md
   - 既定では `.md` / `.markdown` のみを対象とし、ラベルは `MD` を使用します。
   - `context.includeNonMarkdown: true` のときは Markdown 以外のファイルも対象とし、追加読込行のラベルを `FILE`（縦線位置は `MD` 行と揃えて表示）に切り替えます。
 - **行数制限と折り返し**:
-  - `context.maxLines` でコンテキスト表示全体（`cxt/skill` 行を含む）の最大行数を指定できます（既定: `2`）。
+  - `context.maxLines` でコンテキスト表示全体（`ctx/skill` 行を含む）の最大行数を指定できます（既定: `2`）。
   - `0` を指定すると行数制限を解除し、溢れた分も含めて全件折り返し表示します。
   - 折り返した継続行は区切り線付きインデント（例: `      │ file3.ts, file4.ts`）で整列し、最終許可行から溢れた分のみ `+N` で残余件数を示します。
 - **除外対象**:
@@ -129,11 +129,13 @@ bin/
   title.mjs            # title コマンドのエントリポイント (stdin JSON -> stdout プレーンテキスト)
 lib/
   config.mjs           # JSON 設定ファイルの探索・読み込み・正規化
+  stdin.mjs            # 標準入力ストリームからの JSON ペイロード読み取り
   format.mjs           # ANSI 装飾・全角対応の表示幅計算・切り詰め・数値/時刻整形
   git.mjs              # .git/HEAD 直接読込によるブランチ取得
   title-bar.mjs        # セッション名・フォルダ・ブランチの整形
   token-limit.mjs      # モデル・コンテキスト・クォータのゲージ描画
-  markdown-files.mjs   # ルール検出・transcript.jsonl 抽出・cxt/skill/追加読込の複数行描画
+  context-files.mjs    # ルール検出・transcript.jsonl 抽出・エントリ統合・パス整形
+  context-lines.mjs    # ctx/skill/追加読込ファイルの複数行・幅制限付きレイアウト描画
   render.mjs           # statusLine / title 全体の組み立て
 tests/
   *.test.mjs           # Node.js 標準 test runner によるユニットテスト
