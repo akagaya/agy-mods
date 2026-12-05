@@ -33,15 +33,19 @@ describe('render', () => {
     assert.equal(title, 'Antigravity mod 再現検証 - gemini-mods ⎇ feat/agy-statusline-title')
   })
 
-  it('statusLine を 1 行目左右寄せ + 2 行目 ctx/skill + 3 行目追加ファイルで出力する', () => {
+  it('statusLine を 1 行目左右寄せ + 2 行目 ctx/mcp/skill + 3 行目追加ファイルで出力する', () => {
     const widePayload = { ...samplePayload, terminal_width: 130 }
     const out = renderStatusLine(widePayload, {
       getBranch: () => 'main',
       discoverRules: () => ['C:\\Users\\dev\\.gemini\\GEMINI.md'],
-      readTranscriptFiles: () => [
-        'C:\\Users\\dev\\work\\gemini-mods\\README.md',
-        'C:\\Users\\dev\\.gemini\\skills\\agy-customizations\\SKILL.md',
-      ],
+      discoverMcpServers: () => ['sqlite-helper'],
+      readTranscript: () => ({
+        files: [
+          'C:\\Users\\dev\\work\\gemini-mods\\README.md',
+          'C:\\Users\\dev\\.gemini\\skills\\agy-customizations\\SKILL.md',
+        ],
+        mcpServers: ['sqlite-helper'],
+      }),
     })
     const lines = out.split('\n')
     assert.equal(lines.length, 3)
@@ -50,16 +54,17 @@ describe('render', () => {
     assert.ok(displayWidth(lines[2]) <= 130)
     assert.ok(stripAnsi(lines[0]).startsWith('Antigravity mod 再現検証 │ gemini-mods ⎇ main'))
     assert.ok(stripAnsi(lines[0]).includes('gemini-4-neon high'))
-    assert.ok(stripAnsi(lines[1]).startsWith('MD  2 │ ctx:['))
-    assert.ok(stripAnsi(lines[1]).includes('skill:[agy-customizations]'))
-    assert.equal(stripAnsi(lines[2]), 'MD  1 │ README.md')
+    assert.ok(stripAnsi(lines[1]).startsWith('CTX  3 │ ctx:['))
+    assert.ok(stripAnsi(lines[1]).includes('mcp:[sqlite-helper], skill:[agy-customizations]'))
+    assert.equal(stripAnsi(lines[2]), 'MD   1 │ README.md')
   })
 
   it('幅が狭い場合はセッション名を自動省略して 1 行目を幅内に収める', () => {
     const out = renderStatusLine(samplePayload, {
       getBranch: () => 'main',
       discoverRules: () => [],
-      readTranscriptFiles: () => [],
+      discoverMcpServers: () => [],
+      readTranscript: () => ({ files: [], mcpServers: [] }),
     })
     const line = out.split('\n')[0]
     assert.equal(displayWidth(line), 110)
@@ -71,19 +76,21 @@ describe('render', () => {
     const out = renderStatusLine(samplePayload, {
       getBranch: () => 'main',
       discoverRules: () => [],
-      readTranscriptFiles: () => [],
+      discoverMcpServers: () => [],
+      readTranscript: () => ({ files: [], mcpServers: [] }),
     })
     assert.equal(out.split('\n').length, 1)
 
     const withEmpty = renderStatusLine(samplePayload, {
       getBranch: () => 'main',
       discoverRules: () => [],
-      readTranscriptFiles: () => [],
+      discoverMcpServers: () => [],
+      readTranscript: () => ({ files: [], mcpServers: [] }),
       showEmptyContext: true,
     })
     const lines = withEmpty.split('\n').map(stripAnsi)
     assert.equal(lines.length, 2)
-    assert.equal(lines[1], 'MD  0')
+    assert.equal(lines[1], 'CTX  0')
   })
 
   it('includeNonMarkdown と contextMaxLines の設定が反映される', () => {
@@ -92,6 +99,7 @@ describe('render', () => {
     const out = renderStatusLine(narrowPayload, {
       getBranch: () => 'main',
       discoverRules: () => ['C:\\Users\\dev\\work\\gemini-mods\\GEMINI.md'],
+      discoverMcpServers: () => [],
       readTranscriptFiles: (_path, opts) => {
         passedIncludeNonMarkdown = Boolean(opts?.includeNonMarkdown)
         return [
@@ -107,7 +115,7 @@ describe('render', () => {
     assert.equal(passedIncludeNonMarkdown, true)
     const lines = out.split('\n').map(stripAnsi)
     assert.equal(lines.length, 4)
-    assert.equal(lines[1], 'MD    1 │ ctx:[GEMINI.md]')
+    assert.equal(lines[1], 'CTX   1 │ ctx:[GEMINI.md]')
     assert.equal(lines[2], 'FILE  3 │ lib/render.mjs, lib/config.mjs')
     assert.equal(lines[3], '        │ README.md')
 
@@ -115,7 +123,11 @@ describe('render', () => {
     const limited = renderStatusLine(narrowPayload, {
       getBranch: () => 'main',
       discoverRules: () => ['C:\\Users\\dev\\.gemini\\GEMINI.md'],
-      readTranscriptFiles: () => ['C:\\Users\\dev\\work\\gemini-mods\\README.md'],
+      discoverMcpServers: () => [],
+      readTranscript: () => ({
+        files: ['C:\\Users\\dev\\work\\gemini-mods\\README.md'],
+        mcpServers: [],
+      }),
       contextMaxLines: 1,
     })
     assert.equal(limited.split('\n').length, 2)
