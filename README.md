@@ -1,7 +1,7 @@
 # agy-mods
 
 Antigravity CLI (`agy`) 向けのカスタム `statusLine` / `title` スクリプト集です。
-フッターにセッション情報・モデル・コンテキスト使用量・クォータ使用率・読み込み済み Markdown / スキルを表示し、ターミナルのウィンドウタイトルを動的に更新します。
+フッターにセッション情報・モデル・コンテキスト使用量・クォータ使用率・読み込み済みルール / MCP / スキル / ファイルを表示し、ターミナルのウィンドウタイトルを動的に更新します。
 
 ## 表示イメージ
 
@@ -15,8 +15,8 @@ Antigravity CLI (`agy`) 向けのカスタム `statusLine` / `title` スクリ�
 
 ```text
 セッション名 │ agy-mods ⎇ main          gemini-4-neon high ██░░ 42% 84k/200k │ 5h ███░ 85.5% ~14:30 │ 7d ██░░ 60% │ auto
-MD  3 │ ctx:[~/.gemini/GEMINI.md], skill:[conversations, agy-customizations]
-MD  2 │ README.md, docs/guide.md
+CTX  4 │ ctx:[~/.gemini/GEMINI.md], mcp:[sqlite-helper], skill:[conversations, agy-customizations]
+MD   2 │ README.md, docs/guide.md
 ```
 
 ## 仕様
@@ -37,21 +37,24 @@ MD  2 │ README.md, docs/guide.md
 
 ### 2 行目以降（コンテキスト表示）
 
-2 行目に自動ロード分（`ctx:[...]`）とスキル（`skill:[...]`）を `MD <数> │ ` 付きでまとめ、会話中に追加で読み込んだワークスペース内のファイルがある場合は改行して 3 行目以降に表示します。空のグループ・空行は省略し、合計 0 件のときは 2 行目以降を出力しません。
+2 行目に自動ロード分（`ctx:[...]`）・呼び出し済み MCP（`mcp:[...]`）・スキル（`skill:[...]`）を `CTX <数> │ ` 付きでまとめ、会話中に追加で読み込んだワークスペース内のファイルがある場合は改行して 3 行目以降に表示します。空のグループ・空行は省略し、合計 0 件のときは 2 行目以降を出力しません。
 
 - **`ctx:[...]`**（シアン色・自動ロードされるルール系 Markdown のみ）:
   - ワークスペース階層（`cwd` から `.git` ルートまで）: `GEMINI.md`, `AGENTS.md`, `.agents/rules/*.md`（`.agent` / `_agents` / `_agent` を含む）
   - グローバル: `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/AGENTS.md`, `~/.gemini/config/rules/*.md`
+- **`mcp:[...]`**:
+  - `transcript.jsonl` 内の `tool_calls` から実際に呼び出された MCP サーバー名を新しい順・重複排除で表示します（コンパクション発生時は履歴をリセットします）。
+  - ディスパッチャ呼び出し（`call_mcp_tool` / `read_mcp_resource` / `read_resource` / `list_mcp_resources` / `list_resources` のサーバー名引数）、二重アンダースコア形式（`mcp__<server>__<tool>`）、単一アンダースコア形式（`mcp_<server>_<tool>`）に対応します。単一アンダースコア形式でサーバー名に `_` を含む場合は、`mcp_config.json` の定義名を境界解決の補助ヒントとして利用します。
 - **`skill:[...]`**:
   - `skills/<name>/` 配下の読込をスキル名単位で集約表示します（新しい順・重複排除）。
 - **追加読込分**:
   - `transcript.jsonl` 内の `read_file` / `view_file` / `read` 呼び出しから、ワークスペース内のファイルを新しい順・重複排除で表示します。コンパクション発生時は履歴をリセットします。
-  - 既定では `.md` / `.markdown` のみを対象とし、ラベルは `MD` を使用します。
-  - `context.includeNonMarkdown: true` のときは Markdown 以外のファイルも対象とし、追加読込行のラベルを `FILE`（縦線位置は `MD` 行と揃えて表示）に切り替えます。
+  - 既定では `.md` / `.markdown` のみを対象とし、ラベルは `MD`（縦線位置は `CTX` 行と揃えて表示）を使用します。
+  - `context.includeNonMarkdown: true` のときは Markdown 以外のファイルも対象とし、追加読込行のラベルを `FILE`（縦線位置は `CTX` 行と揃えて表示）に切り替えます。
 - **行数制限と折り返し**:
-  - `context.maxLines` でコンテキスト表示全体（`ctx/skill` 行を含む）の最大行数を指定できます（既定: `2`）。
+  - `context.maxLines` でコンテキスト表示全体（`CTX` 行を含む）の最大行数を指定できます（既定: `2`）。
   - `0` を指定すると行数制限を解除し、溢れた分も含めて全件折り返し表示します。
-  - 折り返した継続行は区切り線付きインデント（例: `      │ file3.ts, file4.ts`）で整列し、最終許可行から溢れた分のみ `+N` で残余件数を示します。
+  - 折り返した継続行は区切り線付きインデント（例: `       │ file3.ts, file4.ts`）で整列し、最終許可行から溢れた分のみ `+N` で残余件数を示します。
 - **除外対象**:
   - ルールでもスキルでもないワークスペース外のファイル（`brain/.../scratch/` など）は表示しません。
 
@@ -76,7 +79,7 @@ MD  2 │ README.md, docs/guide.md
 
 - `context.maxLines`: コンテキスト表示全体の最大行数（`0` で全件表示、既定 `2`）。
 - `context.includeNonMarkdown`: `true` にすると Markdown 以外のワークスペース内読込ファイルも表示し、追加読込行のラベルを `FILE` に切り替えます（既定 `false`）。
-- `context.showEmpty`: `true` にすると 0 件時にも空行（`MD  0` / `CTX  0`）を表示します（既定 `false`。環境変数 `AGY_STATUS_SHOW_EMPTY_MD=1` も後方互換で動作します）。
+- `context.showEmpty`: `true` にすると 0 件時にも空行（`CTX  0`）を表示します（既定 `false`。環境変数 `AGY_STATUS_SHOW_EMPTY_MD=1` も後方互換で動作します）。
 
 ## 要件
 
@@ -134,11 +137,15 @@ lib/
   git.mjs              # .git/HEAD 直接読込によるブランチ取得
   title-bar.mjs        # セッション名・フォルダ・ブランチの整形
   token-limit.mjs      # モデル・コンテキスト・クォータのゲージ描画
-  context-files.mjs    # ルール検出・transcript.jsonl 抽出・エントリ統合・パス整形
-  context-lines.mjs    # ctx/skill/追加読込ファイルの複数行・幅制限付きレイアウト描画
+  context-files.mjs    # ルール検出・transcript.jsonl 抽出（読込/MCP）・エントリ統合・パス整形
+  context-lines.mjs    # ctx/mcp/skill/追加読込ファイルの複数行・幅制限付きレイアウト描画
   render.mjs           # statusLine / title 全体の組み立て
 tests/
   *.test.mjs           # Node.js 標準 test runner によるユニットテスト
+.agents/plugins/dummy-mcp/
+  plugin.json          # 動作確認用ダミー MCP プラグイン定義
+  mcp_config.json      # プラグイン同梱 MCP 設定（${PLUGIN_ROOT} 参照）
+  server.mjs           # ゼロ依存の最小ダミー MCP サーバー（ping ツール）
 ```
 
 ## 開発・テスト

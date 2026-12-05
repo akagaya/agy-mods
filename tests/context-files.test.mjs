@@ -4,9 +4,12 @@ import { describe, it } from 'node:test'
 
 import {
   collectContextEntries,
+  discoverKnownMcpServers,
   discoverRuleFiles,
+  extractMcpServerName,
   formatContextPath,
   parseReadFiles,
+  parseTranscriptContext,
   resolveTranscriptPath,
   unwrapArgString,
 } from '../lib/context-files.mjs'
@@ -52,20 +55,129 @@ describe('context-files', () => {
     ])
   })
 
-  it('コンパクション発生時に以前のファイル履歴をリセットする', () => {
+  it('コンパクション発生時に以前のファイルおよび MCP 履歴をリセットする', () => {
     const lines = [
       JSON.stringify({
         type: 'PLANNER_RESPONSE',
-        tool_calls: [{ name: 'read_file', args: { Path: '"/repo/old.md"' } }],
+        tool_calls: [
+          { name: 'read_file', args: { Path: '"/repo/old.md"' } },
+          { name: 'mcp__old-server__query', args: {} },
+        ],
       }),
       JSON.stringify({ type: 'CONTEXT_COMPACTION' }),
       JSON.stringify({
         type: 'PLANNER_RESPONSE',
-        tool_calls: [{ name: 'read_file', args: { Path: '"/repo/new.md"' } }],
+        tool_calls: [
+          { name: 'read_file', args: { Path: '"/repo/new.md"' } },
+          { name: 'mcp__new-server__list', args: {} },
+        ],
       }),
     ].join('\n')
 
     assert.deepEqual(parseReadFiles(lines), ['/repo/new.md'])
+    assert.deepEqual(parseTranscriptContext(lines), {
+      files: ['/repo/new.md'],
+      mcpServers: ['new-server'],
+    })
+  })
+
+  it('extractMcpServerName は各種 MCP ツール呼び出し形式からサーバー名を抽出し対象外を無視する', () => {
+    // ディスパッチャ形式
+    assert.equal(
+      extractMcpServerName({
+        name: 'call_mcp_tool',
+        args: { ServerName: '"sqlite-explorer"', ToolName: '"query"' },
+      }),
+      'sqlite-explorer',
+    )
+    assert.equal(
+      extractMcpServerName({
+        name: 'read_mcp_resource',
+        args: { server_name: 'docs-server', uri: 'file:///a' },
+      }),
+      'docs-server',
+    )
+    assert.equal(
+      extractMcpServerName({
+        name: 'list_resources',
+        args: { serverName: '"notion"' },
+      }),
+      'notion',
+    )
+
+    // 二重アンダースコア形式
+    assert.equal(extractMcpServerName({ name: 'mcp__sqlite-helper__query' }), 'sqlite-helper')
+    assert.equal(extractMcpServerName({ name: 'mcp__my_db__run_query' }), 'my_db')
+
+    // 単一アンダースコア形式（既知サーバー名による _ 境界解決含む）
+    assert.equal(
+      extractMcpServerName({ name: 'mcp_bigquery-toolbox_run_query' }),
+      'bigquery-toolbox',
+    )
+    assert.equal(
+      extractMcpServerName(
+        { name: 'mcp_my_db_server_list_tables' },
+        { knownServers: ['my_db', 'my_db_server'] },
+      ),
+      'my_db_server',
+    )
+
+    // 対象外
+    assert.equal(extractMcpServerName({ name: 'read_file', args: { Path: '"/a.md"' } }), undefined)
+    assert.equal(extractMcpServerName({ name: 'mcp_' }), undefined)
+    assert.equal(extractMcpServerName({ name: 'mcp_only' }), undefined)
+    assert.equal(extractMcpServerName({ name: 'mcp____tool' }), undefined)
+    assert.equal(extractMcpServerName({ name: 'call_mcp_tool', args: {} }), undefined)
+  })
+
+  it('parseTranscriptContext は呼び出された MCP サーバーを新しい順・重複排除で抽出する', () => {
+    const lines = [
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [
+          { name: 'mcp_github_list_issues', args: {} },
+          { name: 'call_mcp_tool', args: { ServerName: '"sqlite-helper"', ToolName: '"query"' } },
+          { name: 'read_file', args: { Path: '"/repo/README.md"' } },
+        ],
+      }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [
+          { name: 'mcp__my_db__select', args: {} },
+          { name: 'mcp_GitHub_get_pr', args: {} },
+        ],
+      }),
+    ].join('\n')
+
+    assert.deepEqual(parseTranscriptContext(lines), {
+      files: ['/repo/README.md'],
+      mcpServers: ['GitHub', 'my_db', 'sqlite-helper'],
+    })
+  })
+
+  it('discoverKnownMcpServers はワークスペース階層とグローバルの mcp_config.json からサーバー名を収集する', () => {
+    const repoRoot = resolve('/work/repo')
+    const subDir = join(repoRoot, 'sub')
+    const home = resolve('/home/dev')
+
+    const workspaceCfg = join(repoRoot, '.agents', 'mcp_config.json')
+    const globalCfg = join(home, '.gemini', 'config', 'mcp_config.json')
+    const brokenCfg = join(home, '.gemini', 'antigravity', 'mcp_config.json')
+
+    const files = new Map([
+      [workspaceCfg, JSON.stringify({ mcpServers: { my_db_server: {}, github: {} } })],
+      [globalCfg, JSON.stringify({ mcpServers: { GitHub: {}, sqlite: {} } })],
+      [brokenCfg, '{ broken'],
+    ])
+
+    const servers = discoverKnownMcpServers(subDir, {
+      home,
+      pathExists: p => p === join(repoRoot, '.git'),
+      isFile: p => files.has(p),
+      readFile: p => files.get(p) ?? '',
+    })
+
+    assert.deepEqual(servers, ['my_db_server', 'github', 'sqlite'])
   })
 
   it('ワークスペース内は相対パス、グローバルルールは ~/、その他は親フォルダ/ファイル名に短縮する', () => {
@@ -136,7 +248,7 @@ describe('context-files', () => {
     ])
   })
 
-  it('collectContextEntries はルール・スキル・ワークスペース内ファイルの順に統合し外部ファイルを除外する', () => {
+  it('collectContextEntries はルール・MCP・スキル・ワークスペース内ファイルの順に統合し外部ファイルを除外する', () => {
     const cwd = 'C:\\Users\\dev\\work\\gemini-mods'
     const entries = collectContextEntries(
       ['C:\\Users\\dev\\.gemini\\GEMINI.md', 'C:\\Users\\dev\\work\\gemini-mods\\GEMINI.md'],
@@ -149,12 +261,14 @@ describe('context-files', () => {
         'C:\\Users\\dev\\work\\gemini-mods\\README.md',
         'C:\\Users\\dev\\work\\gemini-mods\\docs\\guide.md',
       ],
-      { cwd },
+      { cwd, mcpServers: ['sqlite-helper', 'github', 'GitHub', ''] },
     )
 
     assert.deepEqual(entries, [
       { kind: 'rule', path: 'C:\\Users\\dev\\.gemini\\GEMINI.md' },
       { kind: 'rule', path: 'C:\\Users\\dev\\work\\gemini-mods\\GEMINI.md' },
+      { kind: 'mcp', name: 'sqlite-helper' },
+      { kind: 'mcp', name: 'github' },
       { kind: 'skill', name: 'conversations' },
       { kind: 'skill', name: 'agy-customizations' },
       { kind: 'file', path: 'C:\\Users\\dev\\work\\gemini-mods\\README.md' },
