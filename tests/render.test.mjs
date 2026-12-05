@@ -33,12 +33,12 @@ describe('render', () => {
     assert.equal(title, 'Antigravity mod 再現検証 - gemini-mods ⎇ feat/agy-statusline-title')
   })
 
-  it('statusLine を 1 行目左右寄せ + 2 行目 cxt/skill + 3 行目追加 Markdown で出力する', () => {
+  it('statusLine を 1 行目左右寄せ + 2 行目 ctx/skill + 3 行目追加ファイルで出力する', () => {
     const widePayload = { ...samplePayload, terminal_width: 130 }
     const out = renderStatusLine(widePayload, {
       getBranch: () => 'main',
       discoverRules: () => ['C:\\Users\\dev\\.gemini\\GEMINI.md'],
-      readMarkdownFiles: () => [
+      readTranscriptFiles: () => [
         'C:\\Users\\dev\\work\\gemini-mods\\README.md',
         'C:\\Users\\dev\\.gemini\\skills\\agy-customizations\\SKILL.md',
       ],
@@ -50,7 +50,7 @@ describe('render', () => {
     assert.ok(displayWidth(lines[2]) <= 130)
     assert.ok(stripAnsi(lines[0]).startsWith('Antigravity mod 再現検証 │ gemini-mods ⎇ main'))
     assert.ok(stripAnsi(lines[0]).includes('gemini-4-neon high'))
-    assert.ok(stripAnsi(lines[1]).startsWith('MD  2 │ cxt:['))
+    assert.ok(stripAnsi(lines[1]).startsWith('MD  2 │ ctx:['))
     assert.ok(stripAnsi(lines[1]).includes('skill:[agy-customizations]'))
     assert.equal(stripAnsi(lines[2]), 'MD  1 │ README.md')
   })
@@ -59,7 +59,7 @@ describe('render', () => {
     const out = renderStatusLine(samplePayload, {
       getBranch: () => 'main',
       discoverRules: () => [],
-      readMarkdownFiles: () => [],
+      readTranscriptFiles: () => [],
     })
     const line = out.split('\n')[0]
     assert.equal(displayWidth(line), 110)
@@ -67,13 +67,23 @@ describe('render', () => {
     assert.ok(stripAnsi(line).includes('gemini-4-neon high'))
   })
 
-  it('読み込んだ Markdown が 0 件のときは 1 行のみ出力する', () => {
+  it('コンテキスト対象が 0 件のときはデフォルト 1 行、showEmptyContext 指定時は 2 行出力する', () => {
     const out = renderStatusLine(samplePayload, {
       getBranch: () => 'main',
       discoverRules: () => [],
-      readMarkdownFiles: () => [],
+      readTranscriptFiles: () => [],
     })
     assert.equal(out.split('\n').length, 1)
+
+    const withEmpty = renderStatusLine(samplePayload, {
+      getBranch: () => 'main',
+      discoverRules: () => [],
+      readTranscriptFiles: () => [],
+      showEmptyContext: true,
+    })
+    const lines = withEmpty.split('\n').map(stripAnsi)
+    assert.equal(lines.length, 2)
+    assert.equal(lines[1], 'MD  0')
   })
 
   it('includeNonMarkdown と contextMaxLines の設定が反映される', () => {
@@ -82,7 +92,7 @@ describe('render', () => {
     const out = renderStatusLine(narrowPayload, {
       getBranch: () => 'main',
       discoverRules: () => ['C:\\Users\\dev\\work\\gemini-mods\\GEMINI.md'],
-      readMarkdownFiles: (_path, opts) => {
+      readTranscriptFiles: (_path, opts) => {
         passedIncludeNonMarkdown = Boolean(opts?.includeNonMarkdown)
         return [
           'C:\\Users\\dev\\work\\gemini-mods\\lib\\render.mjs',
@@ -97,7 +107,7 @@ describe('render', () => {
     assert.equal(passedIncludeNonMarkdown, true)
     const lines = out.split('\n').map(stripAnsi)
     assert.equal(lines.length, 4)
-    assert.equal(lines[1], 'MD    1 │ cxt:[GEMINI.md]')
+    assert.equal(lines[1], 'MD    1 │ ctx:[GEMINI.md]')
     assert.equal(lines[2], 'FILE  3 │ lib/render.mjs, lib/config.mjs')
     assert.equal(lines[3], '        │ README.md')
 
@@ -105,7 +115,7 @@ describe('render', () => {
     const limited = renderStatusLine(narrowPayload, {
       getBranch: () => 'main',
       discoverRules: () => ['C:\\Users\\dev\\.gemini\\GEMINI.md'],
-      readMarkdownFiles: () => ['C:\\Users\\dev\\work\\gemini-mods\\README.md'],
+      readTranscriptFiles: () => ['C:\\Users\\dev\\work\\gemini-mods\\README.md'],
       contextMaxLines: 1,
     })
     assert.equal(limited.split('\n').length, 2)

@@ -3,29 +3,13 @@
 
 import { loadConfig } from '../lib/config.mjs'
 import { renderStatusLine } from '../lib/render.mjs'
-
-const readStdin = async () => {
-  const chunks = []
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks).toString('utf8')
-}
+import { readJsonStream } from '../lib/stdin.mjs'
 
 const main = async () => {
-  let payload = {}
-  try {
-    const raw = await readStdin()
-    if (raw.trim() !== '') {
-      payload = JSON.parse(raw)
-    }
-  } catch {
-    payload = {}
-  }
-
+  const payload = await readJsonStream()
   const config = loadConfig()
   const output = renderStatusLine(payload, {
-    showEmptyMarkdown: config.context.showEmpty,
+    showEmptyContext: config.context.showEmpty,
     contextMaxLines: config.context.maxLines,
     includeNonMarkdown: config.context.includeNonMarkdown,
   })
