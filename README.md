@@ -35,21 +35,48 @@ MD  2 │ README.md, docs/guide.md
 - **色分け**: 50% 未満は緑、50% 以上は黄、80% 以上は赤で表示します。
 - **モード**: `cycle_mode`（`auto`, `plan`, `accept-edits` など）が設定されていれば末尾に表示します。
 
-### 2〜3 行目（`MD`）
+### 2 行目以降（コンテキスト表示）
 
-2 行目に自動ロード分（`cxt:[...]`）とスキル（`skill:[...]`）を `MD <数> │ ` 付きでまとめ、会話中に追加で読み込んだワークスペース内の Markdown がある場合は改行して 3 行目に `MD <追加数> │ ` 付きで 1 行分だけ表示します。空のグループ・空行は省略し、合計 0 件のときは 2 行目以降を出力しません。各行で幅を超える場合は `+N` により残余件数を示します。
+2 行目に自動ロード分（`cxt:[...]`）とスキル（`skill:[...]`）を `MD <数> │ ` 付きでまとめ、会話中に追加で読み込んだワークスペース内のファイルがある場合は改行して 3 行目以降に表示します。空のグループ・空行は省略し、合計 0 件のときは 2 行目以降を出力しません。
 
 - **`cxt:[...]`**（シアン色・自動ロードされるルール系 Markdown のみ）:
   - ワークスペース階層（`cwd` から `.git` ルートまで）: `GEMINI.md`, `AGENTS.md`, `.agents/rules/*.md`（`.agent` / `_agents` / `_agent` を含む）
   - グローバル: `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/AGENTS.md`, `~/.gemini/config/rules/*.md`
 - **`skill:[...]`**:
-  - `skills/<name>/` 配下の Markdown 読込をスキル名単位で集約表示します（新しい順・重複排除）。
-- **3 行目（追加読込分・1 行のみ）**:
-  - `transcript.jsonl` 内の `read_file` / `view_file` 呼び出しから、ワークスペース内の `.md` / `.markdown` を新しい順・重複排除で表示します。コンパクション発生時は履歴をリセットします。
+  - `skills/<name>/` 配下の読込をスキル名単位で集約表示します（新しい順・重複排除）。
+- **追加読込分**:
+  - `transcript.jsonl` 内の `read_file` / `view_file` / `read` 呼び出しから、ワークスペース内のファイルを新しい順・重複排除で表示します。コンパクション発生時は履歴をリセットします。
+  - 既定では `.md` / `.markdown` のみを対象とし、ラベルは `MD` を使用します。
+  - `context.includeNonMarkdown: true` のときは Markdown 以外のファイルも対象とし、追加読込行のラベルを `FILE`（縦線位置は `MD` 行と揃えて表示）に切り替えます。
+- **行数制限と折り返し**:
+  - `context.maxLines` でコンテキスト表示全体（`cxt/skill` 行を含む）の最大行数を指定できます（既定: `2`）。
+  - `0` を指定すると行数制限を解除し、溢れた分も含めて全件折り返し表示します。
+  - 折り返した継続行は区切り線付きインデント（例: `      │ file3.ts, file4.ts`）で整列し、最終許可行から溢れた分のみ `+N` で残余件数を示します。
 - **除外対象**:
   - ルールでもスキルでもないワークスペース外のファイル（`brain/.../scratch/` など）は表示しません。
-- **環境変数**:
-  - `AGY_STATUS_SHOW_EMPTY_MD=1` を設定すると、0 件時にも `MD  0` を表示します。
+
+### 設定ファイル（JSON）
+
+コンテキスト表示の挙動は JSON 設定ファイルで変更できます。以下の優先順で最初に見つかったファイルを読み込みます（未配置または破損時は既定値を使用します）。
+
+1. 環境変数 `AGY_STATUS_CONFIG` で指定したパス
+2. リポジトリ直下の `config.json`（`.gitignore` 対象。`config.example.json` をコピーして利用できます）
+3. `~/.gemini/antigravity-cli/agy-mods.json`
+4. `~/.gemini/agy-mods.json`
+
+```json
+{
+  "context": {
+    "maxLines": 2,
+    "includeNonMarkdown": false,
+    "showEmpty": false
+  }
+}
+```
+
+- `context.maxLines`: コンテキスト表示全体の最大行数（`0` で全件表示、既定 `2`）。
+- `context.includeNonMarkdown`: `true` にすると Markdown 以外のワークスペース内読込ファイルも表示し、追加読込行のラベルを `FILE` に切り替えます（既定 `false`）。
+- `context.showEmpty`: `true` にすると 0 件時にも空行（`MD  0` / `CTX  0`）を表示します（既定 `false`。環境変数 `AGY_STATUS_SHOW_EMPTY_MD=1` も後方互換で動作します）。
 
 ## 要件
 
@@ -96,15 +123,17 @@ Antigravity CLI 内から `/statusline`（設定・オン/オフ）や `/title`�
 ## 構成
 
 ```text
+config.example.json    # JSON 設定ファイルの雛形
 bin/
   statusline.mjs       # statusLine コマンドのエントリポイント (stdin JSON -> stdout ANSI)
   title.mjs            # title コマンドのエントリポイント (stdin JSON -> stdout プレーンテキスト)
 lib/
+  config.mjs           # JSON 設定ファイルの探索・読み込み・正規化
   format.mjs           # ANSI 装飾・全角対応の表示幅計算・切り詰め・数値/時刻整形
   git.mjs              # .git/HEAD 直接読込によるブランチ取得
   title-bar.mjs        # セッション名・フォルダ・ブランチの整形
   token-limit.mjs      # モデル・コンテキスト・クォータのゲージ描画
-  markdown-files.mjs   # ルール検出・transcript.jsonl 抽出・cxt/skill グループ描画
+  markdown-files.mjs   # ルール検出・transcript.jsonl 抽出・cxt/skill/追加読込の複数行描画
   render.mjs           # statusLine / title 全体の組み立て
 tests/
   *.test.mjs           # Node.js 標準 test runner によるユニットテスト

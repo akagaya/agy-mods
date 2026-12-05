@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Antigravity CLI (agy) statusLine エントリポイント
 
+import { loadConfig } from '../lib/config.mjs'
 import { renderStatusLine } from '../lib/render.mjs'
 
 const readStdin = async () => {
@@ -22,8 +23,12 @@ const main = async () => {
     payload = {}
   }
 
-  const showEmptyMarkdown = process.env.AGY_STATUS_SHOW_EMPTY_MD === '1'
-  const output = renderStatusLine(payload, { showEmptyMarkdown })
+  const config = loadConfig()
+  const output = renderStatusLine(payload, {
+    showEmptyMarkdown: config.context.showEmpty,
+    contextMaxLines: config.context.maxLines,
+    includeNonMarkdown: config.context.includeNonMarkdown,
+  })
   process.stdout.write(output)
 }
 
